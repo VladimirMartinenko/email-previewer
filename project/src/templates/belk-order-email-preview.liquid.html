@@ -1,0 +1,254 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Order email preview</title>
+</head>
+<body style="margin:0;padding:16px;background:#eee;font-family:Roboto,Helvetica,Arial,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="background:#fff;">
+{%- assign r = recipients | first -%}
+{% assign trigger_properties = r.trigger_properties %}
+{% assign encoded_email = r.attributes.email | base64_encode %}
+{% assign campaign_name = campaign_name | default: '' %}
+
+{% if test_mode == "true" and test_payload_raw != blank %}
+  {% assign test_payload = test_payload_raw | json_parse %}
+  {% assign trigger_properties = test_payload %}
+{% endif %}
+
+{% assign content_id = trigger_properties.receipt.content_id %}
+{% if trigger_properties.content_id != blank %}
+  {% if trigger_properties.content_id == "ORDER_STATUS" or trigger_properties.content_id == "ORDER_CONFIRMATION" %}
+    {% assign content_id = trigger_properties.content_id %}
+  {% endif %}
+{% endif %}
+
+{% assign receipt = trigger_properties.receipt %}
+{% assign order_info = receipt %}
+{% if content_id == "ORDER_STATUS" %}
+  {% assign order_info = receipt.order_info %}
+{% endif %}
+
+<p style="font-size:11px;color:#666;">Preview: content_id = {{ content_id }}</p>
+
+{% assign order_lines_info = receipt.order_lines_info %}
+{% assign _ol0 = order_lines_info | first %}
+{% assign shipping = _ol0.shipping_address %}
+{% assign shipping_first_name = shipping.first_name %}
+{% assign shipping_last_name = shipping.last_name %}
+{% assign shipping_address_line_1 = shipping.address_line_1 %}
+{% assign shipping_address_line_2 = shipping.address_line_2 %}
+{% assign shipping_city = shipping.city %}
+{% assign shipping_state = shipping.state %}
+{% assign shipping_zip = shipping.zip %}
+{% assign pre_order_delivery_date = _ol0.pre_order_delivery_date %}
+
+{% assign billing_address = order_info.billing_address %}
+{% assign first_name = billing_address.first_name %}
+{% assign last_name = billing_address.last_name %}
+{% assign billing_address_line1 = billing_address.address_line_1 %}
+{% assign billing_city = billing_address.city %}
+{% assign billing_state = billing_address.state %}
+{% assign billing_zip = billing_address.zip %}
+{% assign billing_phone = billing_address.phone %}
+
+{% assign order_number = order_info.order_id %}
+{% assign datetime = order_info.order_date | date: "%-m/%-d/%Y" %}
+{% if content_id == "ORDER_STATUS" %}
+  {% assign order_number = order_info.order_number %}
+  {% assign datetime = order_info.datetime | date: "%-m/%-d/%Y" %}
+{% endif %}
+
+{% assign payment_details = trigger_properties.receipt.payment_details %}
+{% assign order_total = payment_details.order_total | money | prepend: '$' %}
+{% assign payment_method = trigger_properties.receipt.payment_method %}
+{% assign card_info = payment_method.card_info %}
+{% assign _c0 = card_info | first %}
+{% assign card_type = _c0.card_type %}
+{% assign card_number = _c0.card_number | slice: -4, 4 %}
+{% assign show_card_info_in_order_summary = false %}
+{% if card_info != blank and card_info != nil %}
+  {% assign show_card_info_in_order_summary = true %}
+{% endif %}
+
+{% assign order_lines_info_size = order_lines_info | size %}
+{% assign _ol_first = order_lines_info | first %}
+{% assign order_type = _ol_first.order_type %}
+
+{% assign total_ship_count = 0 %}
+{% assign total_bopis_count = 0 %}
+{% assign total_same_day_count = 0 %}
+{% assign total_preorder_count = 0 %}
+{% assign total_shippable_items = order_info.total_shippable_items %}
+{% if order_lines_info_size > 0 %}
+  {% assign previous_shipment_id = nil %}
+  {% for order_line in order_lines_info %}
+    {% assign shipment_id = order_line.shipment_id %}
+    {% assign shipping_method = order_line.shipping_method %}
+    {% assign is_pickup_in_store = order_line.is_pickup_in_store %}
+    {% assign is_same_day = shipping_method %}
+    {% assign is_preorder = order_line.is_preorder %}
+    {% assign isPreOrder = order_line.isPreOrder %}
+    {% assign pre_order_release_date = order_line.pre_order_release_date %}
+    {% if order_line.isPreOrder == true %}
+      {% assign releaseDate = order_line.releaseDate %}
+    {% endif %}
+    {% assign qty = order_line.product_info.qty %}
+    {% assign product_name = order_line.product_info.name %}
+    {% if is_preorder == 'true' or isPreOrder == true %}
+      {% unless product_name contains "Lifetime" %}
+        {% assign total_preorder_count = total_preorder_count | plus: qty %}
+      {% endunless %}
+    {% elsif is_pickup_in_store == 'Yes' %}
+      {% unless product_name contains "Lifetime" %}
+        {% assign total_bopis_count = total_bopis_count | plus: qty %}
+      {% endunless %}
+    {% elsif is_same_day == "Same Day Delivery" %}
+      {% unless product_name contains "Lifetime" %}
+        {% assign total_same_day_count = total_same_day_count | plus: qty %}
+      {% endunless %}
+    {% else %}
+      {% unless product_name contains "Lifetime" %}
+        {% assign total_ship_count = total_ship_count | plus: qty %}
+      {% endunless %}
+    {% endif %}
+    {% assign previous_shipment_id = shipment_id %}
+  {% endfor %}
+{% endif %}
+
+{% if campaign_name contains 'DEV_' %}
+  {% assign details_base_url = "https://www.belkdev.com/order-details/?&email=" %}
+{% else %}
+  {% assign details_base_url = "https://www.belk.com/order-details/?&email=" %}
+{% endif %}
+
+{% assign order_nbr = order_number | default: '' %}
+{% assign original_order_number = order_info.original_order_number | default: '' %}
+{% assign valid_content_ids = "SHIPMENT_CONFIRMATION,PARTIAL_ORDER_CANCELLATION,FULL_ORDER_CANCELLATION,ORDER_CONFIRMATION,ORDER_STATUS,RETURN_CONFIRMATION" | split: "," %}
+{% if valid_content_ids contains content_id and original_order_number != blank %}
+  {% assign order_nbr = original_order_number %}
+{% endif %}
+
+{% assign order_details_url = details_base_url | append: encoded_email | append: "&order_nbr=" | append: order_nbr %}
+
+<tr>
+  <td style="padding:0 40px 20px;" class="pad-sides-mobile-20">
+    <p style="margin:0;padding:0;margin-bottom:16px;color:#000000;font-family:Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:18px;text-align:left;">
+      {% if content_id == "ORDER_CONFIRMATION" %}
+        We're preparing your order now and we'll email you when it's on the way.
+      {% elsif total_ship_count > 0 and total_bopis_count > 0 %}
+        We're preparing your order now. We'll email you when your item(s) are ready for pickup and when your item(s) ship — {{ total_bopis_count }}.
+      {% elsif total_same_day_count > 0 and total_bopis_count > 0 %}
+        We're preparing your order now. We'll email you when your item(s) are ready for pickup and when your item(s) ship — {{ total_bopis_count }}.
+      {% elsif total_bopis_count > 0 %}
+        We're preparing your order now and we'll email you when it's ready for pickup.
+      {% else %}
+        We're preparing your order now and we'll email you when it's on the way.
+      {% endif %}
+    </p>
+    <p style="margin:0;padding:0;margin-bottom:16px;color:#000000;font-family:Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:18px;text-align:left;">
+      Please note that orders can only be modified within 30 minutes of being placed.<br><br>
+      If you paid with a gift card, please keep the card in case funds are returned to the original payment method.
+    </p>
+  </td>
+</tr>
+<tr>
+  <td style="padding:0 40px;" class="pad-sides-mobile-20">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">
+      <tr>
+        <td style="vertical-align:top;">
+          <table role="presentation" style="border:0;border-spacing:0;">
+            <tr>
+              <td>
+                <p style="margin:0;padding:0;color:#000;font-family:Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;text-align:left;font-weight:bold;">
+                  Order Total: {{ order_total }}
+                </p>
+              </td>
+            </tr>
+            <tr>
+              {% if show_card_info_in_order_summary %}
+              <td style="font-size:14px;line-height:20px;padding:0;font-weight:normal;">
+                {% for card in card_info %}
+                  {% if card.payment_type contains "Afterpay" or card.payment_type contains "Setpay" %}
+                    {% if card.payment_type contains "Afterpay" %}
+                      Paid with Afterpay<br>
+                    {% elsif card.payment_type contains "Setpay" %}
+                      Paid with Setpay<br>
+                    {% endif %}
+                    {{ first_name | propercase }} {{ last_name | propercase }}
+                  {% else %}
+                    {% assign payment_type = card.payment_type %}
+                    {% assign card_type = card.card_type %}
+                    {% assign card_number = card.card_number %}
+                    {% assign amount = card.amount %}
+                    {% assign name_on_card = card.name_on_card %}
+                    {% if card_type contains "Belk Credit Card" %}
+                      {% assign card_type = "Belk Rewards credit card" %}
+                    {% endif %}
+                    {% comment %} Р’ SFMC Р·РґРµСЃСЊ Р±С‹Р»Рё abort_message вЂ” РІ РїСЂРµРІСЊСЋ РїСЂРѕРїСѓС‰РµРЅРѕ {% endcomment %}
+                    {% if payment_type contains "Gift" or card_type contains "Gift" %}
+                      Gift Card<br>
+                    {% elsif payment_type contains "PayPal" %}
+                      PayPal<br>
+                    {% elsif card_type != blank %}
+                      <strong>{{ card_type }}</strong>
+                      {% if card_number != blank %}
+                        X{{ card_number | slice: -4, 4 }}<br>
+                      {% endif %}
+                    {% endif %}
+                    {{ first_name | propercase }} {{ last_name | propercase }}
+                  {% endif %}
+                {% endfor %}
+              </td>
+              {% endif %}
+            </tr>
+          </table>
+        </td>
+        <td style="vertical-align:top;">
+          <p style="margin:0;padding:0;margin-bottom:16px;color:#000;font-family:Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:18px;text-align:right;">
+            <strong>Order #:</strong> {{ order_number }}<br>
+            <strong>Order Date:</strong> {{ datetime }}
+          </p>
+          <div align="right">
+            <a href="{{ order_details_url }}" style="background-color:#14397f;border:1px solid #14397f;border-radius:60px;color:#fff;display:inline-block;font-family:Roboto,Arial,sans-serif;font-size:18px;font-weight:bold;line-height:40px;text-align:center;text-decoration:none;width:250px;">
+              Check Order Status
+            </a>
+          </div>
+        </td>
+      </tr>
+    </table>
+  </td>
+</tr>
+
+{% if order_lines_info_size > 1 %}
+<tr>
+  <td align="center" style="font-size:14px;line-height:20px;padding:0;vertical-align:top;">
+    {% if total_ship_count > 0 %}
+      <p>{{ total_ship_count }} item(s) preparing to ship to {{ shipping_first_name | capitalize }} {{ shipping_last_name | capitalize }}</p>
+    {% endif %}
+    {% if total_bopis_count > 0 %}
+      <p>{{ total_bopis_count }} item(s) preparing for pickup</p>
+    {% endif %}
+    {% if total_same_day_count > 0 %}
+      <p>{{ total_same_day_count }} item(s) same day delivery</p>
+    {% endif %}
+    {% if total_preorder_count > 0 %}
+      <p>{{ total_preorder_count }} preorder item(s)</p>
+    {% endif %}
+  </td>
+</tr>
+{% endif %}
+
+<!--
+  Ниже в оригинале: серые блоки Same Day / Pickup / Ship / Preorder и тег content_blocks SFMC — вставьте из SFMC, но:
+  не используйте ( ) в if как группировку диапазона; не делайте order_lines_info | json перед for;
+  discount_array из price_info.discount_details (массив); billing address_line_1; без abort_message.
+  В комментариях не пишите двойные фигурные скобки — Liquid их всё равно разбирает.
+-->
+
+</table>
+</td></tr></table>
+</body>
+</html>
